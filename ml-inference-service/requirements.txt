@@ -1,0 +1,6 @@
+flask
+pandas
+scikit-learn
+kafka-python
+numpy
+joblib

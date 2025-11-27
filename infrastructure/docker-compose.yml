@@ -1,0 +1,74 @@
+version: '3.8'
+
+services:
+  # 1. Zookeeper
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "22181:2181"
+    networks:
+      - threat-net
+
+  # 2. Apache Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    networks:
+      - threat-net
+
+  # 3. MySQL Database (NEW ADDITION)
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: threat_db
+    ports:
+      - "3307:3306" # Maps port 3307 on laptop to 3306 inside docker (to avoid conflict with your local MySQL)
+    networks:
+      - threat-net
+
+  # 4. Python ML Service
+  ml-service:
+    build: ../ml-inference-service
+    image: anbarasu1509/ml-inference-service:latest
+    ports:
+      - "5000:5000"
+    networks:
+      - threat-net
+
+# 5. Spring Boot Backend
+  backend:
+    build: ../threat-analytics-backend
+    image: anbarasu1509/threat-analytics-backend:latest
+    ports:
+      - "8080:8080"
+    depends_on:
+      - kafka
+      - ml-service
+      - mysql
+    # 👇 THIS IS THE FIX. IT FORCES JAVA TO USE KAFKA:29092
+    entrypoint: [ "java", "-Dspring.kafka.consumer.bootstrap-servers=kafka:29092", "-Dspring.kafka.producer.bootstrap-servers=kafka:29092", "-jar", "app.jar" ]
+    environment:
+      APP_PYTHON_SERVICE_URL: http://ml-service:5000/predict
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/threat_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+    networks:
+      - threat-net
+
+networks:
+  threat-net:
+    driver: bridge
