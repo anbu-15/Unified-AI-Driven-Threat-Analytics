@@ -2,7 +2,7 @@ package com.unifiedsecurity.threatanalytics.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unifiedsecurity.threatanalytics.model.ApiLog;
-import com.unifiedsecurity.threatanalytics.model.ThreatAlert;
+import com.unifiedsecurity.threatanalytics.model.ThreatAlertMsg;
 import com.unifiedsecurity.threatanalytics.model.UserLog;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,12 +93,13 @@ public class ThreatDetectionService {
 
     // 4. Push Alert to Dashboard
     private void triggerAlert(String type, double score, String details) {
-        ThreatAlert alert = new ThreatAlert(type, score, details, Instant.now().toString());
+        ThreatAlertMsg alert = new ThreatAlertMsg(type, score, details, Instant.now().toString());
         log.warn("🚨 THREAT DETECTED: {}", alert);
 
         // Push to WebSocket (The dashboard is subscribed to /topic/alerts)
         messagingTemplate.convertAndSend("/topic/alerts", alert);
     }
+
     // 3. Helper to call Python Microservice
     private double getAnomalyScore(Object logData, String type) {
         try {
